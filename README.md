@@ -55,6 +55,31 @@ Models land in `E:\Ollama\models` and LocalPalace detects them there automatical
 - [Ollama](https://ollama.com) running locally (`http://127.0.0.1:11434`) for LLM chat and the agent harness. Portable install works too (models then live in `E:\Ollama\models`).
 - Works offline without Ollama too: `--no-llm` echoes input and still persists/searches it.
 
+### Constrained laptops and optional AirLLM
+
+For **4 GB total system RAM**, use a small quantized Ollama model (for example,
+`gemma3:1b`) with a short context. LocalPalace already budgets model choice
+against physical RAM. AirLLM does not compress weights: it streams model layers
+from disk to reduce **GPU VRAM** use, which can help a laptop with a 4 GB GPU
+and substantially more system RAM. It is not a safe way to run large models on
+a 4 GB total-RAM laptop; PyTorch and Transformers have a substantial host-memory
+cost, and disk streaming can make replies much slower.
+
+AirLLM is an experimental, chat-only option. The agent/tool harness, memory
+classification, and embeddings continue to use Ollama. Install its optional
+dependencies only on a machine with adequate RAM, then set a Hugging Face model
+ID or local model directory and restart LocalPalace:
+
+```powershell
+pip install ".[airllm]"
+$env:LOCALPALACE_AIRLLM_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
+```
+
+When configured, the model appears as `airllm:<model-name>` in the chat model
+list. Select it for plain Chat mode. AirLLM and Windows compatibility have not
+been runtime-verified in this project; the base Ollama path remains the
+supported option for 4 GB system-RAM laptops.
+
 ### Model response timeout
 
 Generation no longer uses a fixed *total* deadline. The client asks Ollama for a

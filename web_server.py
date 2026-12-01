@@ -31,6 +31,7 @@ from .store import open_store, Store
 from .memory import Memory, _guess_room as guess_room
 from .chat import Chat
 from .ollama_client import OllamaClient, OllamaError, pick_chat_model
+from . import airllm_backend
 from .agent import Agent
 from .harness import Harness
 from .hardware import detect_machine, diagnose
@@ -575,17 +576,23 @@ def ollama_tags():
     ollama = _get_ollama()
     try:
         tags = ollama.tags()
+        models = [
+            {"name": t.name, "size_gb": t.size_gb, "modified_at": t.modified_at}
+            for t in tags
+        ]
+        if airllm_backend.configured_model():
+            models.append({"name": airllm_backend.display_name(), "size_gb": 0.0, "modified_at": None})
         return {
             "online": True,
-            "models": [
-                {"name": t.name, "size_gb": t.size_gb, "modified_at": t.modified_at}
-                for t in tags
-            ],
+            "models": models,
             "error": None,
         }
     except OllamaError as exc:
         # Never 502 — the UI handles offline state gracefully
-        return {"online": False, "models": [], "error": str(exc)}
+        models = []
+        if airllm_backend.configured_model():
+            models.append({"name": airllm_backend.display_name(), "size_gb": 0.0, "modified_at": None})
+        return {"online": False, "models": models, "error": str(exc)}
 
 
 @app.post("/api/ollama/start")
@@ -758,6 +765,12 @@ async def stream_chat(websocket: WebSocket, conversation_id: int):
                         continue
 
                 if mode == "agent":
+                    if model.startswith("airllm:"):
+                        await websocket.send_text(json.dumps({
+                            "type": "error",
+                            "error": "AirLLM supports plain chat only. Select an Ollama model for Agent Mode and tool use.",
+                        }))
+                        continue
                     # Run full ReAct agent with real OS tools inside this chat!
                     user_msg = store.add_message(
                         conversation_id=conversation_id,
@@ -884,38 +897,73 @@ async def stream_chat(websocket: WebSocket, conversation_id: int):
                 )
                 msgs = [sys_intro] + [ChatMessage(m.role, m.content) for m in history]
 
+                is_airllm = model.startswith("airllm:")
                 try:
-                    resp = ollama.chat(
-                        model=model,
-                        messages=msgs,
-                        stream=True,
-                        temperature=0.0,
-                        num_ctx=tuned.num_ctx,
-                    )
-                except OllamaError as exc:
-                    await websocket.send_text(
-                        json.dumps({"type": "error", "error": str(exc)})
-                    )
+                    if is_airllm:
+                        if not airllm_backend.is_available() or model != airllm_backend.display_name():
+                            raise RuntimeError(
+                                "AirLLM model is unavailable. Install the optional dependency and set "
+                                "LOCALPALACE_AIRLLM_MODEL, then restart LocalPalace."
+                            )
+                        response_queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+                        loop = asyncio.get_running_loop()
+
+                        def _produce_airllm() -> None:
+                            try:
+                                for text_chunk in airllm_backend.stream_chat(
+                                    [(m.role, m.content) for m in msgs], max_new_tokens=512
+                                ):
+                                    loop.call_soon_threadsafe(response_queue.put_nowait, ("chunk", text_chunk))
+                            except Exception as error:
+                                loop.call_soon_threadsafe(response_queue.put_nowait, ("error", error))
+                            finally:
+                                loop.call_soon_threadsafe(response_queue.put_nowait, ("done", None))
+
+                        loop.run_in_executor(None, _produce_airllm)
+
+                        async def _airllm_responses():
+                            while True:
+                                kind, value = await response_queue.get()
+                                if kind == "done":
+                                    return
+                                if kind == "error":
+                                    raise RuntimeError(f"AirLLM generation failed: {value}") from value
+                                yield value
+
+                        responses = _airllm_responses()
+                    else:
+                        resp = ollama.chat(
+                            model=model,
+                            messages=msgs,
+                            stream=True,
+                            temperature=0.0,
+                            num_ctx=tuned.num_ctx,
+                        )
+                        responses = (chunk.content for chunk in resp)
+                except (OllamaError, RuntimeError) as exc:
+                    await websocket.send_text(json.dumps({"type": "error", "error": str(exc)}))
                     continue
 
                 assistant_text = ""
                 assistant_model = model
                 try:
-                    for chunk in resp:
-                        if chunk.content:
-                            assistant_text += chunk.content
-                            assistant_model = chunk.model or model
-                            await websocket.send_text(
-                                json.dumps(
-                                    {
-                                        "type": "token",
-                                        "content": chunk.content,
-                                        "model": chunk.model or model,
-                                    }
-                                )
-                            )
-                            await asyncio.sleep(0)
-                except OllamaError as exc:
+                    if is_airllm:
+                        async for chunk_text in responses:
+                            if chunk_text:
+                                assistant_text += chunk_text
+                                await websocket.send_text(json.dumps({
+                                    "type": "token", "content": chunk_text, "model": model,
+                                }))
+                                await asyncio.sleep(0)
+                    else:
+                        for chunk_text in responses:
+                            if chunk_text:
+                                assistant_text += chunk_text
+                                await websocket.send_text(json.dumps({
+                                    "type": "token", "content": chunk_text, "model": model,
+                                }))
+                                await asyncio.sleep(0)
+                except Exception as exc:
                     await websocket.send_text(
                         json.dumps({"type": "error", "error": str(exc)})
                     )

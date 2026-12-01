@@ -25,6 +25,9 @@ dependencies = [
 [project.optional-dependencies]
 # README Development section runs `python -m pytest tests -q`.
 dev = ["pytest>=8"]
+# AirLLM is an opt-in backend for accelerator-memory constrained machines.
+# PyTorch/Transformers are large; do not install this extra on 4 GB system-RAM laptops.
+airllm = ["airllm>=4.0.1,<5"]
 
 [project.scripts]
 localpalace = "localpalace.__main__:main"
