@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LocalPalace — local AI, remembered</title>
+<meta name="viewport" content="width=1920, initial-scale=1">
+<style>
+:root { --bg:#0b1117; --ink:#f3f5f1; --muted:#a8b4b2; --teal:#76e2cc; --mint:#b8f2dc; --line:#29413f; }
+* { box-sizing:border-box; }
+html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#05090d; }
+body { font-family: "Avenir Next", "Segoe UI", Arial, sans-serif; }
+#stage { width:1920px; height:1080px; position:absolute; left:0; top:0; overflow:hidden; background:var(--bg); transform-origin:0 0; }
+canvas { display:block; width:1920px; height:1080px; }
+</style>
+</head>
+<body><div id="stage"><canvas id="c" width="1920" height="1080"></canvas></div>
+<script>
+(() => {
+'use strict';
+const q = new URLSearchParams(location.search);
+const FPS = Math.max(1, Number(q.get('fps')) || 30);
+const TOTAL = Math.max(1, Number(q.get('frames')) || 3150);
+window.__MOTION_META = { fps: FPS, totalFrames: TOTAL };
+window.__MOTION_READY = document.fonts.ready.then(() => true);
+const stage=document.getElementById('stage');
+function fitStage(){const k=Math.min(innerWidth/1920,innerHeight/1080),ox=(innerWidth-1920*k)/2,oy=(innerHeight-1080*k)/2;stage.style.transform=`translate(${ox}px,${oy}px) scale(${k})`}
+fitStage();
+const c = document.getElementById('c'), x = c.getContext('2d');
+const TAU = Math.PI * 2;
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const ease=v=>{v=clamp(v);return 1-Math.pow(1-v,3)};
+const smooth=(t,a,b)=>ease((t-a)/(b-a));
+const sceneDefs = [
+  {id:'hook',start:0,end:10}, {id:'problem',start:10,end:24},
+  {id:'product',start:24,end:40}, {id:'demo',start:40,end:70},
+  {id:'difference',start:70,end:92}, {id:'cta',start:92,end:105}
+];
+const configs = {
+  brand:'LocalPalace', tagline:'Local AI, with a place to remember.',
+  palette:{bg:'#0b1117',ink:'#f3f5f1',muted:'#a8b4b2',teal:'#76e2cc',mint:'#b8f2dc',line:'#29413f'},
+  timings:[10,14,16,30,22,13], demoPhrase:'project planning: keep the next steps together'
+};
+const seeded=(i)=>{let n=(i*1664525+1013904223)>>>0; return n/4294967296};
+function rounded(px,py,w,h,r,fill,stroke){x.beginPath();x.roundRect(px,py,w,h,r);x.fillStyle=fill;x.fill();if(stroke){x.strokeStyle=stroke;x.lineWidth=2;x.stroke()}}
+function txt(s,px,py,size,color=cfg.ink,weight=500,align='left'){x.font=`${weight} ${size}px "Avenir Next", "Segoe UI", Arial, sans-serif`;x.fillStyle=color;x.textAlign=align;x.textBaseline='middle';x.fillText(s,px,py)}
+const cfg=configs.palette;
+function bg(t){x.fillStyle=cfg.bg;x.fillRect(0,0,1920,1080);let g=x.createRadialGradient(420+30*Math.sin(t*.18),180,20,760,490,1150);g.addColorStop(0,'#15302d');g.addColorStop(.55,'#101d23');g.addColorStop(1,cfg.bg);x.fillStyle=g;x.fillRect(0,0,1920,1080);for(let i=0;i<36;i++){let a=seeded(i)*TAU, r=210+seeded(i+44)*600;let px=960+Math.cos(a+t*.012)*r,py=540+Math.sin(a+t*.01)*r*.58;x.globalAlpha=.11;x.fillStyle=cfg.teal;x.beginPath();x.arc(px,py,1.5+seeded(i+90)*2.8,0,TAU);x.fill()}x.globalAlpha=1}
+function label(s,px,py){txt(s.toUpperCase(),px,py,17,cfg.teal,700)}
+function frame(t){bg(t);let idx=sceneDefs.findIndex(s=>t>=s.start&&t<s.end);if(idx<0)idx=5;const s=sceneDefs[idx], local=t-s.start;const z=1+.004*Math.sin(t*.35);x.save();x.translate(960,540);x.scale(z,z);x.translate(-960+4*Math.sin(t*.31),-540+3*Math.cos(t*.27));({hook:scene1,problem:scene2,product:scene3,demo:scene4,difference:scene5,cta:scene6}[s.id])(local,t);x.restore();}
+// Scene 1 — Hook. The scattered text is a metaphor for the documented problem.
+function scene1(l,t){let p=smooth(l,0,1.15);label('A local AI workspace',150,147);txt('Good work gets buried',150,290,66,cfg.ink,650);txt('in the chat.',150,378,66,cfg.ink,650);rounded(1120,220,570,580,34,'#111b21','#29413f');txt('conversation',1180,276,18,cfg.muted,600);const bits=['next steps','useful answer','project notes'];bits.forEach((b,i)=>{let a=1-smooth(l,1.4+i*.55,2.6+i*.55);x.globalAlpha=Math.max(.18,a);rounded(1180,340+i*112+(1-a)*42,430,76,18,'#1c2b30','#29413f');txt(b,1212,378+i*112+(1-a)*42,24,cfg.ink,500);x.globalAlpha=1});let k=smooth(l,3.2,4.8);x.globalAlpha=k;rounded(1460,624,198,98,24,'#17342f','#3f776e');txt('PALACE',1559,672,17,cfg.teal,700,'center');x.globalAlpha=1;txt('LocalPalace gives local AI',150,650,29,cfg.muted);txt('a place to keep it.',150,700,29,cfg.muted);}
+// Scene 2 — Problem, bounded to the README's small-model framing.
+function scene2(l,t){label('The challenge',150,150);txt('Small local models can hit',150,275,58,cfg.ink,650);txt('two common walls',150,348,58,cfg.ink,650);const cards=[['01','Tool support','real actions need a harness'],['02','Context limits','long work needs room']];cards.forEach((a,i)=>{let xx=180+i*790, yy=492+Math.sin(l*.7+i)*7;let p=smooth(l,.45+i*.22,1.2+i*.22);x.globalAlpha=p;rounded(xx,yy,680,300,28,'#111e24','#29413f');txt(a[0],xx+50,yy+64,18,cfg.teal,700);txt(a[1],xx+50,yy+132,38,cfg.ink,650);txt(a[2],xx+50,yy+198,22,cfg.muted);x.globalAlpha=1});txt('One local workflow: memory + inference + tools',960,895,26,cfg.mint,550,'center');}
+// Scene 3 — Illustrative vector map of the documented interface areas.
+function scene3(l,t){label('Meet LocalPalace',150,126);txt('A place for local AI to work',150,210,50,cfg.ink,650);rounded(210,310,1500,570,28,'#11191f','#304742');rounded(210,310,300,570,28,'#10171c','#263735');txt('LOCALPALACE',252,356,16,cfg.teal,700);[['Chat',434],['Palace',510],['Search',586],['Harness',662]].forEach((a,i)=>{let active=i===1; if(active)rounded(238,a[1]-22,240,54,12,'#1a3732');txt(a[0],270,a[1],21,active?cfg.mint:cfg.muted,550)});txt('Palace · illustrative view',566,366,24,cfg.ink,650);const rows=[['▾','Wing: default'],['  ▾','Room: project planning'],['    •','Drawer: next steps'],['    •','Drawer: useful answer']];rows.forEach((r,i)=>{let y=458+i*77,p=smooth(l,.2+i*.18,.65+i*.18);x.globalAlpha=p;txt(r[0],575,y,19,cfg.teal,500);txt(r[1],618,y,21,i<2?cfg.ink:cfg.muted,500);x.globalAlpha=1});txt('WING',340,949,14,cfg.teal,700,'center');txt('ROOM',960,949,14,cfg.teal,700,'center');txt('DRAWER',1580,949,14,cfg.teal,700,'center');}
+// Scene 4 — Exact CLI output from demo_output.txt, generated by a real local run.
+function scene4(l,t){label('Live local run · --no-llm echo',120,92);txt('Keep a message. Find it again.',120,156,43,cfg.ink,650);rounded(100,208,1720,702,24,'#091016','#304742');rounded(100,208,1720,64,24,'#152228');txt('PowerShell  ·  LocalPalace demo',138,241,17,cfg.mint,600);const lines=[
+  {s:'> python -m localpalace chat --no-llm --text',t:1},
+  {s:'  "project planning: keep the next steps together"',t:2},
+  {s:'New conversation: id=1',t:4},
+  {s:'User: project planning: keep the next steps together',t:5},
+  {s:'Assistant: project planning: keep the next steps together',t:6},
+  {s:'> python -m localpalace search "next steps" --no-semantic',t:11},
+  {s:'1. [user] [fts] project planning: keep the next steps together...',t:14},
+  {s:'2. [assistant] [fts] project planning: keep the next steps together...',t:16}
+];lines.forEach((a,i)=>{let p=smooth(l,a.t,a.t+.55);x.globalAlpha=p;let yy=326+i*63;txt(a.s,150,yy,21,i===2||i===6||i===7?cfg.mint:cfg.ink,500);x.globalAlpha=1});let hl=smooth(l,19,20);x.globalAlpha=hl;rounded(130,730,1640,94,16,'#112d29','#397064');txt('Keyword search returns both stored messages.',166,778,24,cfg.teal,600);x.globalAlpha=1;txt('Observed command output · database isolated for this demo',960,868,16,cfg.muted,500,'center');}
+// Scene 5 — Differentiators are framed as capabilities, not superiority claims.
+function scene5(l,t){label('One integrated local workflow',150,140);txt('Three pieces, working together',150,220,54,cfg.ink,650);const cards=[['01','LOCAL-FIRST','SQLite conversation + memory store'],['02','REAL TOOLS','command · read · write · list'],['03','CONTEXT AWARE','summarize older history; keep recent']];cards.forEach((a,i)=>{let xx=150+i*555, yy=414+(1-smooth(l,.3+i*.22,1.05+i*.22))*70;rounded(xx,yy,500,320,26,'#111e24','#29413f');txt(a[0],xx+42,yy+52,16,cfg.teal,700);txt(a[1],xx+42,yy+130,23,cfg.mint,700);txt(a[2],xx+42,yy+205,20,cfg.ink,500);let cx=xx+440,cy=yy+276; x.strokeStyle=cfg.teal;x.lineWidth=2;x.globalAlpha=.7;x.beginPath();x.arc(cx,cy,15+Math.sin(t*.5+i)*2,0,TAU);x.stroke();x.globalAlpha=1});txt('Capabilities shown in the project code and docs',960,875,20,cfg.muted,500,'center');}
+// Scene 6 — CTA.
+function scene6(l,t){let p=smooth(l,0,1.15);label('Local AI, with a place to remember',960,250);x.globalAlpha=p;txt('LocalPalace',960,400,84,cfg.ink,700,'center');txt('Run locally · Try no-LLM mode',960,500,28,cfg.mint,550,'center');rounded(300,585,1320,78,18,'#142921','#397064');txt('python -m localpalace chat --no-llm --text "hello palace"',960,624,21,cfg.ink,600,'center');txt('Start with the README',960,770,27,cfg.teal,600,'center');x.globalAlpha=1;}
+window.seekToFrame = frameNo => {const f=clamp(frameNo,0,TOTAL-1);frame(f/FPS)};
+window.auditAt = seconds => {frame(seconds);return {width:c.width,height:c.height,scene:sceneDefs.find(s=>seconds>=s.start&&seconds<s.end)?.id||'cta'}};
+// Free offline score: restrained pad, sub pulse, soft kick, filtered hats and scene accents.
+window.renderAudioWav = async () => {
+  const sr=48000, duration=TOTAL/FPS, length=Math.ceil(sr*duration);
+  const ac=new OfflineAudioContext(2,length,sr), master=ac.createGain(), comp=ac.createDynamicsCompressor();
+  master.gain.value=3.0; comp.threshold.value=-4; comp.ratio.value=4; comp.attack.value=.008; comp.release.value=.18;
+  master.connect(comp).connect(ac.destination);
+  const chords=[[110,130.81,164.81],[87.31,110,130.81],[130.81,164.81,196],[98,123.47,146.83]];
+  function pad(at,notes,dur){for(const [j,f] of notes.entries()){const o=ac.createOscillator(),g=ac.createGain();o.type=j===1?'sine':'triangle';o.frequency.value=f;o.detune.value=(j-1)*2;o.connect(g).connect(master);g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime(.055,at+.65);g.gain.setValueAtTime(.055,Math.max(at+.66,at+dur-.5));g.gain.linearRampToValueAtTime(.0001,at+dur);o.start(at);o.stop(at+dur+.02)}}
+  function kick(at,vol=.25){const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(120,at);o.frequency.exponentialRampToValueAtTime(43,at+.16);g.gain.setValueAtTime(vol,at);g.gain.exponentialRampToValueAtTime(.0001,at+.28);o.connect(g).connect(master);o.start(at);o.stop(at+.3)}
+  let seed=0x51A7;function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+  const nb=ac.createBuffer(1,Math.ceil(sr*.045),sr),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=random()*2-1;
+  function hat(at,gain=.035){const src=ac.createBufferSource(),hp=ac.createBiquadFilter(),g=ac.createGain();src.buffer=nb;hp.type='highpass';hp.frequency.value=7200;g.gain.setValueAtTime(gain,at);g.gain.exponentialRampToValueAtTime(.0001,at+.04);src.connect(hp).connect(g).connect(master);src.start(at)}
+  const beat=.5, bar=2;
+  for(let barN=0;barN<Math.ceil(duration/bar);barN++)pad(barN*bar,chords[barN%chords.length],Math.min(bar,duration-barN*bar));
+  for(let b=0;b<Math.ceil(duration/beat);b++){const at=b*beat;if(at>=duration)continue;if(b%2===0)kick(at,b%8===0?.23:.14);if(b%2===1)hat(at,.022);if(b%4===2)hat(at,.045)}
+  for(const at of [0,10,24,40,70,92]){const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(220,at);o.frequency.exponentialRampToValueAtTime(880,at+.65);g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime(.055,at+.22);g.gain.exponentialRampToValueAtTime(.0001,at+.9);o.connect(g).connect(master);o.start(at);o.stop(Math.min(duration,at+.92))}
+  const rendered=await ac.startRendering();return encodeWav(rendered);
+};
+function encodeWav(buf){const ch=buf.numberOfChannels,len=buf.length,sr=buf.sampleRate,bytes=44+len*ch*2,ab=new ArrayBuffer(bytes),dv=new DataView(ab);function str(o,s){for(let i=0;i<s.length;i++)dv.setUint8(o+i,s.charCodeAt(i))}str(0,'RIFF');dv.setUint32(4,bytes-8,true);str(8,'WAVE');str(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,ch,true);dv.setUint32(24,sr,true);dv.setUint32(28,sr*ch*2,true);dv.setUint16(32,ch*2,true);dv.setUint16(34,16,true);str(36,'data');dv.setUint32(40,len*ch*2,true);const data=Array.from({length:ch},(_,i)=>buf.getChannelData(i));let off=44;for(let i=0;i<len;i++)for(let j=0;j<ch;j++){const v=clamp(data[j][i],-1,1);dv.setInt16(off,v<0?v*32768:v*32767,true);off+=2}return ab}
+window.seekToFrame(0);
+})();
+</script></body></html>

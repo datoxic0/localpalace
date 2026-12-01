@@ -1,0 +1,5 @@
+file 'C:\Coding-and-Programming-env\localpalace\promo_video\draft15\seg00\video.mp4'
+file 'C:\Coding-and-Programming-env\localpalace\promo_video\draft15\seg01\video.mp4'
+file 'C:\Coding-and-Programming-env\localpalace\promo_video\draft15\seg02\video.mp4'
+file 'C:\Coding-and-Programming-env\localpalace\promo_video\draft15\seg03\video.mp4'
+file 'C:\Coding-and-Programming-env\localpalace\promo_video\draft15\seg04\video.mp4'

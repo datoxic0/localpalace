@@ -1,0 +1,73 @@
+# ── Python ────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# ── Node / frontend ───────────────────────────────────────────────────
+node_modules/
+frontend/dist/
+frontend/build/
+.npm/
+*.tsbuildinfo
+
+# ── Test / tooling caches ─────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ── Secrets & local state (NEVER commit) ──────────────────────────────
+.localpalace_token
+.env
+*.token
+
+# ── Runtime data (SQLite databases are per-machine) ───────────────────
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# ── Logs ──────────────────────────────────────────────────────────────
+logs/
+*.log
+*.err
+
+# ── Promo video: keep source/docs, skip ALL rendered media ────────────
+# measured 2026-12-01: 7,912 tracked media files / ~2.1 GB render output
+promo_video/**/*.mp4
+promo_video/**/*.mov
+promo_video/**/*.mkv
+promo_video/**/*.wav
+promo_video/**/*.mp3
+promo_video/**/*.png
+promo_video/**/*.jpg
+promo_video/**/*.jpeg
+promo_video/**/*.gif
+promo_video/**/*.webp
+promo_video/**/*.mts
+promo_video/**/*.m4a
+promo_video/**/*.flac
+promo_video/*.mp4
+promo_video/*.mov
+promo_video/*.mkv
+promo_video/*.wav
+promo_video/*.mp3
+promo_video/*.png
+promo_video/*.jpg
+promo_video/*.jpeg
+promo_video/*.gif
+promo_video/*.webp
+promo_video/*.mts
+promo_video/*.m4a
+promo_video/*.flac
+promo_video/**/*.gif
+promo_video/**/*.jpeg
+
+# ── Editor / OS noise ─────────────────────────────────────────────────
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

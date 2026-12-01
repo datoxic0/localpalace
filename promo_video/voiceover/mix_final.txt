@@ -1,0 +1,1 @@
+[0:a]volume=0.20[bed];[1:a]volume=2.5[vo];[bed][vo]sidechaincompress=threshold=0.06:ratio=6:attack=10:release=280:makeup=1[duck];[duck][vo]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.82:level=false:latency=true[out]

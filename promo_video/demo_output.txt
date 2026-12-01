@@ -1,0 +1,8 @@
+> python -m localpalace chat --no-llm --text "project planning: keep the next steps together"
+New conversation: id=1
+User: project planning: keep the next steps together
+Assistant: project planning: keep the next steps together
+
+> python -m localpalace search "next steps" --no-semantic
+1. [user] [fts] project planning: keep the next steps together...
+2. [assistant] [fts] project planning: keep the next steps together...

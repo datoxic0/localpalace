@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "localpalace"
+version = "0.1.0"
+description = "Unified local AI tool: memory + inference for Ollama models"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "LocalPalace" }]
+license = { text = "MIT" }
+keywords = ["ollama", "local-llm", "memory", "mempalace", "cli"]
+# Runtime imports actually present in the package modules (verified by import
+# scan of __main__.py / web_server.py / hardware.py): fastapi, uvicorn,
+# pydantic, psutil. Declaring them makes `pip install .` produce a runnable
+# install instead of crashing with ModuleNotFoundError: uvicorn.
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "pydantic>=2.6",
+    "psutil>=5.9",
+]
+
+[project.optional-dependencies]
+# README Development section runs `python -m pytest tests -q`.
+dev = ["pytest>=8"]
+
+[project.scripts]
+localpalace = "localpalace.__main__:main"
+
+# Layout note: this pyproject.toml lives INSIDE the package folder, and the
+# package modules (__main__.py, store.py, ...) sit at that folder's root, so
+# the package `localpalace` resolves to one level UP from this file. The old
+# `packages.find where=["."] include=["localpalace*"]` matched nothing and
+# silently built an empty 3.5 KB wheel with no code in it.
+[tool.setuptools]
+package-dir = { "" = ".." }
+packages = ["localpalace"]
+
+# The web GUI is served from <package>/static/ (web_server.py STATIC_DIR), so
+# the wheel must ship it or `localpalace web` returns 404 on every page.
+[tool.setuptools.package-data]
+localpalace = [
+    "static/*",
+    "static/assets/*",
+    "drive_config.json",
+]

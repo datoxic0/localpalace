@@ -1,0 +1,17 @@
+{
+  "portable_drive_letter": "E",
+  "marker_file": ".drive_identity",
+  "marker_content": "global-skills-portable",
+  "marker_path": "E:\\.drive_identity",
+  "ollama_models_root": "E:\\Ollama\\models",
+  "ollama_bin_root": "E:\\Ollama\\bin\\ollama.exe",
+  "resolution_method": "dynamic-drive-resolver-skill",
+  "resolution_order": [
+    "1. PATH (where ollama)",
+    "2. Portable-drive marker scan (A-Z → .drive_identity == global-skills-portable → <drive>\\Ollama\\models/bin)",
+    "3. Standard installed locations (%LOCALAPPDATA%\\Programs\\Ollama, bare ollama on PATH)"
+  ],
+  "note": "Marker file carries UTF-8 BOM (EF BB BF) — resolved with .replace(/^\\uFEFF/, '') in all resolvers (hardware.py, LocalPalace.bat, local_ai_engine.js)",
+  "created_at": "2026-12-01T14:30:00-05:00",
+  "verified_by": "REA integration session, tool audit"
+}

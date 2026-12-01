@@ -1,0 +1,15 @@
+{
+  "title": "LocalPalace — local AI, remembered",
+  "format": { "width": 1920, "height": 1080, "fps": 30, "durationSec": 105 },
+  "palette": { "colors": ["#0b1117", "#f3f5f1", "#76e2cc", "#b8f2dc", "#29413f"] },
+  "shots": [
+    { "id": "hook", "startSec": 0, "durSec": 10, "motion": "scattered conversation fragments file into a glowing memory drawer", "motif": "memory drawer" },
+    { "id": "problem", "startSec": 10, "durSec": 14, "motion": "tool and context cards crowd then align", "motif": "two walls" },
+    { "id": "product", "startSec": 24, "durSec": 16, "motion": "vector workspace map expands wing, room, drawer", "motif": "palace tree" },
+    { "id": "demo", "startSec": 40, "durSec": 30, "motion": "verified CLI output reveals line by line, search results highlight", "motif": "terminal result" },
+    { "id": "difference", "startSec": 70, "durSec": 22, "motion": "three capability cards stagger in and connect", "motif": "integrated workflow" },
+    { "id": "cta", "startSec": 92, "durSec": 13, "motion": "brand wordmark settles above install command", "motif": "LocalPalace" }
+  ],
+  "audio": { "enabled": true, "bpm": 120 },
+  "qualityGate": { "minScore": 8, "maxAttempts": 2 }
+}

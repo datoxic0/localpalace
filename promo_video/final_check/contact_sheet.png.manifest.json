@@ -1,0 +1,30 @@
+{
+  "out": "C:\\Coding-and-Programming-env\\localpalace\\promo_video\\final_check\\contact_sheet.png",
+  "framesDir": "C:\\Coding-and-Programming-env\\localpalace\\promo_video\\final_check",
+  "fps": 30,
+  "grid": {
+    "cols": 4,
+    "rows": 2
+  },
+  "sampledCount": 7,
+  "totalFrames": 7,
+  "sampledIndices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "sampledTimesSec": [
+    0,
+    0.033,
+    0.067,
+    0.1,
+    0.133,
+    0.167,
+    0.2
+  ],
+  "generatedAt": "2026-11-26T23:52:59.646Z"
+}

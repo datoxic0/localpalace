@@ -1,0 +1,7 @@
+[0:a]adelay=400|400,volume=0.9[v0];
+[1:a]adelay=10400|10400,volume=0.9[v1];
+[2:a]adelay=24400|24400,volume=0.9[v2];
+[3:a]adelay=40400|40400,volume=0.9[v3];
+[4:a]adelay=70400|70400,volume=0.9[v4];
+[5:a]adelay=92400|92400,volume=0.9[v5];
+[v0][v1][v2][v3][v4][v5]amix=inputs=6:duration=longest:dropout_transition=0:normalize=0,apad=whole_dur=105,atrim=duration=105,alimiter=limit=0.94[out]

@@ -1,0 +1,20 @@
+{
+  "file": "LocalPalace_voice_louder_with_beat.mp4",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "frames": 3150,
+  "duration_seconds": 105,
+  "video_codec": "H.264",
+  "audio_codec": "AAC",
+  "audio_sample_rate_hz": 48000,
+  "audio_channels": 2,
+  "integrated_loudness_lufs": -13.1,
+  "true_peak_dbfs": -1.0,
+  "voice": "Microsoft Zira Desktop | en-US (local Windows SAPI)",
+  "music": "Original generated beat restored, reduced under speech",
+  "render": "27 deterministic segments assembled locally with FFmpeg",
+  "visual_review": "Contact sheet and full-resolution representative frames inspected",
+  "product_demo": "No-LLM CLI chat + FTS search run against isolated demo database",
+  "voice_mix": "Voice normalized to -13 LUFS then mixed; original beat gain and ducking settings retained"
+}
