@@ -15,17 +15,20 @@ from __future__ import annotations
 import asyncio
 import hmac
 import json
+import logging
 import os
+import re
 import threading
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Dict, Any
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .store import open_store, Store
 from .memory import Memory, _guess_room as guess_room
@@ -38,6 +41,7 @@ from .hardware import detect_machine, diagnose
 from .tools import list_tool_schemas, TOOLS
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+logger = logging.getLogger("localpalace.analytics")
 
 
 app = FastAPI(title="LocalPalace", version="0.2.0")
@@ -135,6 +139,7 @@ _store: Optional[Store] = None
 _memory: Optional[Memory] = None
 _ollama: Optional[OllamaClient] = None
 _chat: Optional[Chat] = None
+_analytics = None
 
 
 def _get_store() -> Store:
@@ -163,6 +168,22 @@ def _get_chat() -> Chat:
     if _chat is None:
         _chat = Chat(_get_store(), _get_ollama(), default_wing="default")
     return _chat
+
+
+def _get_analytics():
+    global _analytics
+    if _analytics is None:
+        from .analytics import AnalyticsStore
+        _analytics = AnalyticsStore()
+    return _analytics
+
+
+def _record_analytics_run(run: dict[str, Any]) -> None:
+    """Best-effort instrumentation must never turn a completed task into a failure."""
+    try:
+        _get_analytics().record_runs([run])
+    except Exception:
+        logger.exception("Could not write run metrics to the DuckDB ledger")
 
 
 # ── task store for async harness ──────────────────────────────────────
@@ -247,6 +268,34 @@ class HarnessRunIn(BaseModel):
     objective: str
     model: Optional[str] = None
     num_ctx: Optional[int] = None
+
+
+class AnalyticsRunIn(BaseModel):
+    run_id: str = Field(min_length=1, max_length=80)
+    source: str = Field(pattern="^(loam|localpalace)$")
+    backend: str = Field(pattern="^(ollama|localpalace|airllm|unknown)$")
+    model: str = Field(default="unknown", max_length=256)
+    quantization: Optional[str] = Field(default=None, max_length=64)
+    task_type: str = Field(pattern="^(chat|agent_chat|harness)$")
+    route_db: str = Field(default="sqlite", max_length=32)
+    started_at: datetime
+    completed_at: datetime
+    retrieval_ms: Optional[int] = Field(default=None, ge=0)
+    prompt_build_ms: Optional[int] = Field(default=None, ge=0)
+    ttft_ms: Optional[int] = Field(default=None, ge=0)
+    inference_ms: Optional[int] = Field(default=None, ge=0)
+    tool_exec_ms: Optional[int] = Field(default=None, ge=0)
+    total_ms: int = Field(ge=0)
+    prompt_tokens: Optional[int] = Field(default=None, ge=0)
+    completion_tokens: Optional[int] = Field(default=None, ge=0)
+    tool_call_count: int = Field(default=0, ge=0, le=10000)
+    tool_calls_valid: Optional[bool] = None
+    exit_status: str = Field(pattern="^(ok|failed|cancelled)$")
+    error_class: Optional[str] = Field(default=None, max_length=128)
+
+
+class AnalyticsBatchIn(BaseModel):
+    runs: list[AnalyticsRunIn] = Field(min_length=1, max_length=100)
 
 
 class WingIn(BaseModel):
@@ -616,6 +665,41 @@ def ollama_start():
 
 # ── harness (async) ───────────────────────────────────────────────────
 
+@app.post("/api/analytics/runs")
+def analytics_ingest(body: AnalyticsBatchIn):
+    """Accept an idempotent batch of privacy-minimized run summaries from Loam."""
+    runs = [item.model_dump() for item in body.runs]
+    try:
+        run_ids = _get_analytics().record_runs(runs)
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="DuckDB analytics dependency is unavailable.") from exc
+    except Exception as exc:
+        logger.exception("Analytics batch could not be committed")
+        raise HTTPException(status_code=500, detail="Analytics batch could not be committed.") from exc
+    return {"accepted": len(run_ids), "run_ids": run_ids}
+
+
+@app.get("/api/analytics/summary")
+def analytics_summary(days: int = 30, source: Optional[str] = None):
+    if days < 1 or days > 90:
+        raise HTTPException(status_code=400, detail="days must be between 1 and 90.")
+    if source not in (None, "loam", "localpalace"):
+        raise HTTPException(status_code=400, detail="source must be loam or localpalace.")
+    try:
+        return {"days": days, "groups": _get_analytics().summary(days=days, source=source)}
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="DuckDB analytics dependency is unavailable.") from exc
+
+
+@app.get("/api/analytics/runs")
+def analytics_recent_runs(limit: int = 100):
+    if limit < 1 or limit > 500:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 500.")
+    try:
+        return {"runs": _get_analytics().recent_runs(limit=limit)}
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="DuckDB analytics dependency is unavailable.") from exc
+
 @app.get("/api/harness/tools")
 def harness_tools():
     schemas = list_tool_schemas()
@@ -665,16 +749,30 @@ def harness_run(body: HarnessRunIn):
     task_store.append(task_id, "-" * 50, "info")
 
     def _run_agent() -> None:
+        started_at = datetime.now(timezone.utc)
+        started_clock = time.monotonic()
+        run_status = "ok"
+        error_class = None
+        tool_call_count = 0
+        tool_exec_ms = 0
         try:
             h = Harness(store, ollama, model=model, num_ctx=effective_ctx)
 
             def _emit(kind: str, line: str) -> None:
+                nonlocal tool_call_count, tool_exec_ms
+                if line.startswith("[tool] "):
+                    tool_call_count += 1
+                duration = re.search(r"\[result .*?·\s*(\d+)ms\]", line)
+                if duration:
+                    tool_exec_ms += int(duration.group(1))
                 task_store.append(task_id, line, kind)
 
             try:
                 task_result = h.run(body.objective, on_event=_emit)
                 final_text = task_result.result
             except Exception as exc:
+                run_status = "failed"
+                error_class = type(exc).__name__
                 task_store.append(task_id, f"[harness] ERROR: {exc}", "err")
                 task_store.fail(task_id, str(exc))
                 return
@@ -685,8 +783,21 @@ def harness_run(body: HarnessRunIn):
             task_store.append(task_id, "=" * 50, "info")
             task_store.complete(task_id, final_text)
         except Exception as exc:  # noqa: BLE001
+            run_status = "failed"
+            error_class = type(exc).__name__
             task_store.append(task_id, f"[harness] ERROR: {exc}", "err")
             task_store.fail(task_id, str(exc))
+        finally:
+            completed_at = datetime.now(timezone.utc)
+            _record_analytics_run({
+                "run_id": task_id, "source": "localpalace", "backend": "ollama",
+                "model": model, "task_type": "harness", "route_db": "sqlite",
+                "started_at": started_at, "completed_at": completed_at,
+                "total_ms": max(0, int((time.monotonic() - started_clock) * 1000)),
+                "tool_call_count": tool_call_count, "tool_exec_ms": tool_exec_ms,
+                "exit_status": run_status,
+                "error_class": error_class,
+            })
 
     thread = threading.Thread(target=_run_agent, daemon=True)
     thread.start()
@@ -1136,10 +1247,16 @@ def _ensure_ollama_on_boot():
 
 @app.on_event("shutdown")
 def _shutdown():
-    global _store
+    global _store, _analytics
     if _store is not None:
         try:
             _store.close()
         except Exception:
             pass
         _store = None
+    if _analytics is not None:
+        try:
+            _analytics.close()
+        except Exception:
+            pass
+        _analytics = None

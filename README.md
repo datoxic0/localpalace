@@ -171,6 +171,17 @@ All data lives in a single SQLite database at `~/.localpalace/localpalace.db`. O
 LOCALPALACE_DB=/tmp/test.db python -m localpalace search "query"
 ```
 
+Run performance analytics use a separate DuckDB columnar ledger at
+`~/.localpalace/analytics.duckdb` (override with `LOCALPALACE_ANALYTICS_DB`).
+SQLite remains the source of truth for conversations, memory, and live state.
+The ledger stores run IDs, source/backend/model/task labels, timestamps, timing
+and token counts, tool counts, and completion status. It never stores prompts,
+responses, file paths, or tool arguments. DuckDB runs with one thread and a
+128 MB memory limit for low-memory laptops. Loam batches summaries through the
+authenticated LocalPalace API and keeps them in a local retry outbox while the
+service is offline. Analytics endpoints are `GET /api/analytics/summary` and
+`GET /api/analytics/runs`; both use the existing `/api` token authentication.
+
 ## Development
 
 ```bash
