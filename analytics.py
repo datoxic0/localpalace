@@ -90,7 +90,7 @@ def _normalise_run(run: dict[str, Any]) -> tuple[Any, ...]:
     exit_status = str(run.get("exit_status", ""))
     if source not in {"loam", "localpalace"}:
         raise ValueError("Unsupported analytics source.")
-    if backend not in {"ollama", "localpalace", "airllm", "unknown"}:
+    if backend not in {"ollama", "localpalace", "airllm", "openrouter", "nvidia", "tokenrouter", "groq", "gemini", "unknown"}:
         raise ValueError("Unsupported analytics backend.")
     if task_type not in {"chat", "agent_chat", "harness"}:
         raise ValueError("Unsupported analytics task type.")

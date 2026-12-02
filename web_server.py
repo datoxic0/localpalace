@@ -273,7 +273,7 @@ class HarnessRunIn(BaseModel):
 class AnalyticsRunIn(BaseModel):
     run_id: str = Field(min_length=1, max_length=80)
     source: str = Field(pattern="^(loam|localpalace)$")
-    backend: str = Field(pattern="^(ollama|localpalace|airllm|unknown)$")
+    backend: str = Field(pattern="^(ollama|localpalace|airllm|openrouter|nvidia|tokenrouter|groq|gemini|unknown)$")
     model: str = Field(default="unknown", max_length=256)
     quantization: Optional[str] = Field(default=None, max_length=64)
     task_type: str = Field(pattern="^(chat|agent_chat|harness)$")
