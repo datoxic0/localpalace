@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import time
+from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -202,6 +203,15 @@ class Tool:
 # ──────────────────────────── built-in tools ──────────────────────────
 
 TOOLS: dict[str, Tool] = {}
+
+TOOLS["get_current_datetime"] = Tool(
+    name="get_current_datetime",
+    description=(
+        "Return the computer's actual current local date, time, timezone, and ISO timestamp. "
+        "Use this whenever a task asks for today's/current date, time, or a timestamp; never guess these values."
+    ),
+    params=[],
+)
 
 TOOLS["execute_command"] = Tool(
     name="execute_command",
@@ -418,8 +428,15 @@ def write_file(path: str, content: str) -> ToolResult:
             os.makedirs(parent, exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)
+        with open(path, "r", encoding="utf-8") as f:
+            verified = f.read()
+        if verified != content:
+            return ToolResult(
+                ok=False, output="", error=f"Read-back verification failed after writing {path}",
+                duration_ms=int((time.time() - start) * 1000),
+            )
         return ToolResult(
-            ok=True, output=f"Wrote {len(content)} bytes to {path}",
+            ok=True, output=f"Wrote and read-back verified {len(content)} characters at {path}",
             duration_ms=int((time.time() - start) * 1000),
         )
     except Exception as exc:  # noqa: BLE001
@@ -449,8 +466,15 @@ def edit_file(path: str, target: str, replacement: str) -> ToolResult:
         new_content = content.replace(target, replacement)
         with open(path, "w", encoding="utf-8") as f:
             f.write(new_content)
+        with open(path, "r", encoding="utf-8") as f:
+            verified = f.read()
+        if verified != new_content:
+            return ToolResult(
+                ok=False, output="", error=f"Read-back verification failed after editing {path}",
+                duration_ms=int((time.time() - start) * 1000),
+            )
         return ToolResult(
-            ok=True, output=f"Replaced {count} occurrence(s) in {path}",
+            ok=True, output=f"Replaced {count} occurrence(s) and read-back verified {path}",
             duration_ms=int((time.time() - start) * 1000),
         )
     except FileNotFoundError:
@@ -596,6 +620,7 @@ def search_files(
 # ──────────────────────────── dispatch ────────────────────────────────
 
 TOOL_IMPLS = {
+    "get_current_datetime": lambda **kw: _current_datetime(),
     "execute_command": lambda **kw: execute_command(**kw),
     "read_file": lambda **kw: read_file(**kw),
     "write_file": lambda **kw: write_file(**kw),
@@ -604,6 +629,19 @@ TOOL_IMPLS = {
     "find_files": lambda **kw: find_files(**kw),
     "search_files": lambda **kw: search_files(**kw),
 }
+
+
+def _current_datetime() -> ToolResult:
+    current = datetime.now().astimezone()
+    return ToolResult(
+        ok=True,
+        output=(
+            f"Local date: {current.date().isoformat()}\n"
+            f"Local time: {current.strftime('%H:%M:%S')}\n"
+            f"Timezone: {current.tzname() or 'unknown'} (UTC{current.strftime('%z')})\n"
+            f"ISO timestamp: {current.isoformat(timespec='seconds')}"
+        ),
+    )
 
 
 def call_tool(name: str, arguments: dict[str, Any]) -> ToolResult:

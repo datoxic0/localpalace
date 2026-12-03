@@ -18,6 +18,7 @@ import os
 import platform
 import re
 import time
+from datetime import datetime, timedelta
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
@@ -70,6 +71,11 @@ actual computer, never simulated.
 Rules:
 - Use tools whenever the user asks you to inspect files, run commands, search code,
   or modify files. Never guess or fabricate file contents or command output.
+- Treat facts available from tools as tool-only facts. For today's/current date, time,
+  or timestamps, call `get_current_datetime` and copy its values; never use model memory.
+- Before writing current date/time claims, ensure the date, local time, and requested
+  timestamp match the machine clock. If validation rejects them, refresh the clock tool.
+- After write_file or edit_file, rely on its read-back verification before claiming success.
 - For simple conversational messages that need no tools, answer directly.
 - If a tool fails, inspect the error, fix the arguments, and retry.
 - When the task is complete, present a clear, concise final answer based strictly
@@ -99,7 +105,80 @@ For tasks that need tools, use this loop:
 After you receive an OBSERVATION, continue with ACTION/INPUT or FINAL ANSWER.
 
 {tool_prompt}
+
+FACT ACCURACY: For facts available through a tool (especially current date/time, files,
+command output, and device state), call the relevant tool and use its output as the
+source of truth. Never fill gaps with training memory. If you cannot verify a fact,
+say so rather than writing a guess. For current date/time file edits, use
+get_current_datetime and correct any write rejected by the machine-clock validator.
 """
+
+
+def _current_time_requirements(objective: str) -> tuple[bool, bool, bool]:
+    text = objective.lower().replace("’", "'")
+    refers_to_now = bool(re.search(r"\b(today(?:'s)?|current|right now|now)\b", text))
+    wants_date = refers_to_now and bool(re.search(r"\bdate\b", text))
+    wants_time = refers_to_now and bool(re.search(r"\btime\b", text))
+    wants_timestamp = refers_to_now and bool(re.search(r"\btimestamp\b", text))
+    return wants_date, wants_time, wants_timestamp
+
+
+def _validate_current_time_content(objective: str, content: str, now: Optional[datetime] = None) -> Optional[str]:
+    wants_date, wants_time, wants_timestamp = _current_time_requirements(objective)
+    if not (wants_date or wants_time or wants_timestamp):
+        return None
+    current = now or datetime.now().astimezone()
+    date_match = re.search(r"(?im)^\s*(?:date|today(?:'s)? date)\s*:\s*(\d{4}-\d{2}-\d{2})\b", content)
+    time_match = re.search(r"(?im)^\s*time\s*:\s*(\d{1,2}:\d{2}(?::\d{2})?)\b", content)
+    timestamp_match = re.search(r"(?im)^\s*timestamp\s*:\s*(\S+)\s*$", content)
+
+    if wants_date:
+        if not date_match:
+            return "The request requires today's date. Include a `Date: YYYY-MM-DD` line using the latest get_current_datetime tool result."
+        if date_match.group(1) != current.date().isoformat():
+            return f"Refusing to write an incorrect current date. The machine date is {current.date().isoformat()}, but the proposed date is {date_match.group(1)}. Call get_current_datetime and correct the content."
+
+    if wants_time:
+        if not time_match:
+            return "The request requires the current local time. Include a `Time: HH:MM:SS` line using the latest get_current_datetime tool result."
+        value = time_match.group(1)
+        fmt = "%H:%M:%S" if value.count(":") == 2 else "%H:%M"
+        try:
+            candidate_time = datetime.strptime(value, fmt).time()
+            candidate = datetime.combine(current.date(), candidate_time, tzinfo=current.tzinfo)
+        except ValueError:
+            return "The proposed time is invalid. Call get_current_datetime and use its time exactly."
+        if abs((current - candidate).total_seconds()) > 300:
+            return f"Refusing to write a stale or incorrect current time. The machine time is {current.strftime('%H:%M:%S %Z')}; proposed time {value} differs by more than five minutes. Call get_current_datetime again."
+
+    if wants_timestamp:
+        if not timestamp_match:
+            return "The request requires a timestamp. Include `Timestamp:` with the ISO timestamp returned by get_current_datetime."
+        try:
+            proposed = datetime.fromisoformat(timestamp_match.group(1).replace("Z", "+00:00"))
+        except ValueError:
+            return "The proposed timestamp is not valid ISO 8601. Call get_current_datetime and copy its ISO timestamp."
+        if proposed.tzinfo is None:
+            return "The timestamp must include its timezone offset. Copy the timezone-aware ISO timestamp from get_current_datetime."
+        proposed_local = proposed.astimezone(current.tzinfo)
+        if abs((current - proposed_local).total_seconds()) > 300:
+            return f"Refusing to write a stale or incorrect timestamp. The machine time is {current.isoformat(timespec='seconds')}; call get_current_datetime again and copy its ISO timestamp."
+
+    return None
+
+
+def _execute_agent_tool(name: str, arguments: dict[str, Any], objective: str) -> ToolResult:
+    wants_current_time = any(_current_time_requirements(objective))
+    if name in ("write_file", "edit_file") and wants_current_time:
+        candidate = arguments.get("content") if name == "write_file" else arguments.get("replacement")
+        problem = _validate_current_time_content(objective, str(candidate or ""))
+        if problem:
+            return ToolResult(ok=False, output="", error=problem)
+    if name == "execute_command" and wants_current_time:
+        command = str(arguments.get("command") or "")
+        if re.search(r"(?i)(?:>>?\s*\S|\b(?:set-content|add-content|out-file|writealltext|write_text|write_bytes|tee-object)\b|\bopen\s*\([^\n]*(?:['\"]w|['\"]a))", command):
+            return ToolResult(ok=False, output="", error="For a task that writes today's date or time, use write_file or edit_file so Loam can validate the clock values before changing the file.")
+    return call_tool(name, arguments)
 
 
 def _extract_json_object(text: str, start_idx: int) -> dict:
@@ -218,6 +297,20 @@ class Agent:
             f"{self.tuned.to_prompt_block()}\n\n"
             f"{governor_block}"
         )
+        if any(_current_time_requirements(objective)):
+            clock_call = ToolCall(name="get_current_datetime", arguments={}, attempts=1)
+            self._emit("info", "[tool] get_current_datetime({})")
+            clock_call.result = call_tool("get_current_datetime", {})
+            if not clock_call.result.ok:
+                raise RuntimeError(f"Could not verify the machine clock: {clock_call.result.error or clock_call.result.output}")
+            self._emit("ok", f"[result ok · {clock_call.result.duration_ms}ms]\n  {clock_call.result.output.replace(chr(10), chr(10) + '  ')}")
+            verified_clock = f"VERIFIED MACHINE CLOCK (get_current_datetime tool result; copy exact values):\n{clock_call.result.output}"
+            session_msgs.append(ChatMessage("system", verified_clock))
+            self._persist_turn(AgentTurn(
+                iteration=0, thought="", action=clock_call.name,
+                action_input={}, tool_calls=[clock_call],
+                observation=clock_call.result.output, complete=False,
+            ))
         self._emit(
             "info",
             f"[tuner] RAM {self.tuned.total_ram_gb:.1f}GB (budget {self.tuned.inference_budget_gb:.1f}GB) "
@@ -297,7 +390,7 @@ class Agent:
                     name = fn.get("name", "")
                     args = _coerce_args(fn.get("arguments"))
                     self._emit("info", f"[tool] {name}({json.dumps(args)})")
-                    result = call_tool(name, args)
+                    result = _execute_agent_tool(name, args, objective)
                     executed.append(ToolCall(name=name, arguments=args, result=result, attempts=1))
 
                     if result.ok:
@@ -390,7 +483,7 @@ class Agent:
             nudge_count = 0
             tc = ToolCall(name=action, arguments=action_input or {}, attempts=1)
             self._emit("info", f"[tool] {tc.name}({json.dumps(tc.arguments)})")
-            result = call_tool(tc.name, tc.arguments)
+            result = _execute_agent_tool(tc.name, tc.arguments, objective)
             tc.result = result
             if result.ok:
                 preview = result.output[:400].replace("\n", "\n  ")
